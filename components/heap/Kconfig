@@ -1,5 +1,13 @@
 menu "Heap memory debugging"
 
+    config CMPCT_MALLOC_HEAP
+        bool "Use Toitware's CmpctMalloc implementation"
+        default y
+        help
+            This uses the CmpctMalloc ported from Dartino and the LK kernel.
+            This is needed to ensure that 4k allocations are aligned, which
+            the Toit VM relies on.
+
     config HEAP_HAS_EXEC_HEAP
         bool
         default n if ESP_SYSTEM_MEMPROT
@@ -125,7 +133,7 @@ menu "Heap memory debugging"
 
     config HEAP_TLSF_USE_ROM_IMPL
         bool "Use ROM implementation of heap tlsf library"
-        depends on ESP_ROM_HAS_HEAP_TLSF
+        depends on ESP_ROM_HAS_HEAP_TLSF && !CMPCT_MALLOC_HEAP
         default y
         help
             Enable this flag to use heap functions from ROM instead of ESP-IDF.

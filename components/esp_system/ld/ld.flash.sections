@@ -245,7 +245,12 @@
      * driver to maintain the virtual address.
      * NOLOAD rodata may not be included in this section.
      */
-    _rodata_reserved_end = .;
+    /**
+     * Toit: add padding.
+     * Reserve space for the Toit containers.
+     */
+    . += _esp_rodata_section_padding;
+    _rodata_reserved_end = ABSOLUTE(.);
 
     SECTION_MAPPINGS(rodata_noload)
   } > flash_rodata_seg

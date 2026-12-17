@@ -9,8 +9,11 @@ endif()
 
 set(srcs "heap_caps_base.c"
          "heap_caps.c"
-         "heap_caps_init.c"
-         "multi_heap.c")
+         "heap_caps_init.c")
+
+if(CONFIG_CMPCT_MALLOC_HEAP)
+    list(APPEND srcs "third_party/dartino/cmpctmalloc.c")
+endif()
 
 # the root dir of TLSF submodule contains headers with static inline
 # functions used in the heap ROM patches. Therefore,
@@ -25,8 +28,12 @@ set(includes "include"
 set(priv_includes "private_include"
                   "tlsf/include")
 
-if(NOT CONFIG_HEAP_TLSF_USE_ROM_IMPL)
-    list(APPEND srcs "tlsf/tlsf.c")
+if(NOT CONFIG_CMPCT_MALLOC_HEAP)
+    list(APPEND srcs "multi_heap.c")
+
+    if(NOT CONFIG_HEAP_TLSF_USE_ROM_IMPL)
+        list(APPEND srcs "tlsf/tlsf.c")
+    endif()
 endif()
 
 if(NOT CONFIG_HEAP_POISONING_DISABLED)
@@ -50,7 +57,7 @@ if(NOT BOOTLOADER_BUILD)
     list(APPEND srcs "port/memory_layout_utils.c")
     list(APPEND srcs "port/${target}/memory_layout.c")
 
-    if(CONFIG_HEAP_TLSF_USE_ROM_IMPL)
+    if(CONFIG_HEAP_TLSF_USE_ROM_IMPL AND NOT CONFIG_CMPCT_MALLOC_HEAP)
         list(APPEND includes "rom_patches/include"
                              "rom_patches/${target}")
 
@@ -72,7 +79,7 @@ idf_component_register(SRCS "${srcs}"
                     LDFRAGMENTS linker.lf
                     PRIV_REQUIRES soc)
 
-if(CONFIG_HEAP_TLSF_USE_ROM_IMPL AND NOT BOOTLOADER_BUILD)
+if(CONFIG_HEAP_TLSF_USE_ROM_IMPL AND NOT CONFIG_CMPCT_MALLOC_HEAP AND NOT BOOTLOADER_BUILD)
     # After registering the component, set the tlsf_set_rom_patches symbol as undefined
     # to force the linker to integrate the whole rom_patch_tlsf.c object file inside the
     # final binary. This is necessary because tlsf_set_rom_patches is a constructor, thus,
