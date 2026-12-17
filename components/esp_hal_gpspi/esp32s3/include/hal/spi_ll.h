@@ -49,6 +49,7 @@ extern "C" {
 #define SPI_LL_MAX_SCT_CONF_LEN   (0x3FFFA)    //18 bits wide reg
 #define SPI_LL_SCT_CONF_BUF_NUM   (1 + 14)     //1-word-bitmap + 14-word-regs according to TRM
 #define SPI_LL_MOSI_FREE_LEVEL    1            //Default level after bus initialized
+#define SPI_LL_SLAVE_MODE2_SINGLE_LINE_EDGE_FIX 1
 
 /**
  * The data structure holding calculated clock configuration. Since the
@@ -624,8 +625,10 @@ static inline void spi_ll_slave_set_mode(spi_dev_t *hw, const int mode, bool dma
         hw->slave.clk_mode_13 = 1;
     } else if (mode == 2) {
         hw->misc.ck_idle_edge = 1;
-        hw->user.rsck_i_edge = 1;
-        hw->user.tsck_i_edge = 1;
+        // DMA needs the opposite internal edge to keep RX aligned with the
+        // non-DMA path and to advance each TX bit before the sampling edge.
+        hw->user.rsck_i_edge = dma_used ? 0 : 1;
+        hw->user.tsck_i_edge = dma_used ? 0 : 1;
         hw->slave.clk_mode_13 = 0;
     } else if (mode == 3) {
         hw->misc.ck_idle_edge = 1;
@@ -633,6 +636,19 @@ static inline void spi_ll_slave_set_mode(spi_dev_t *hw, const int mode, bool dma
         hw->user.tsck_i_edge = 0;
         hw->slave.clk_mode_13 = 1;
     }
+    hw->slave.rsck_data_out = 0;
+}
+
+/**
+ * Select the slave mode-2 receive and transmit edges.
+ *
+ * @param hw     Beginning address of the peripheral registers.
+ * @param edge   Internal edge value for both data lines.
+ */
+static inline void spi_ll_slave_set_mode2_data_line_edges(spi_dev_t *hw, bool edge)
+{
+    hw->user.rsck_i_edge = edge;
+    hw->user.tsck_i_edge = edge;
     hw->slave.rsck_data_out = 0;
 }
 

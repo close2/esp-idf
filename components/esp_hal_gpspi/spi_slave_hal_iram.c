@@ -50,11 +50,25 @@ void spi_slave_hal_push_tx_buffer(spi_slave_hal_context_t *hal)
     }
 }
 
+static uint32_t spi_slave_hal_rx_bitlen(const spi_slave_hal_context_t *hal)
+{
+    uint32_t max_bitlen = (hal->rx_bitlen > hal->tx_bitlen) ? hal->rx_bitlen : hal->tx_bitlen;
+#if SPI_LL_SLAVE_NEEDS_RESET_WORKAROUND
+    // At the configured RX limit, classic ESP32 DMA drops the final word.
+    // Keep the hardware limit one word beyond the receive capacity. The DMA
+    // descriptors still bound writes to the caller's original buffer.
+    if (hal->use_dma && hal->rx_buffer && max_bitlen <= SPI_LL_DMA_MAX_BIT_LEN - 32) {
+        max_bitlen += 32;
+    }
+#endif
+    return max_bitlen;
+}
+
 void spi_slave_hal_set_trans_bitlen(spi_slave_hal_context_t *hal)
 {
     // As full-duplex transaction, register need config to max length to ensure both TX and RX can be transferred
     uint32_t max_bitlen = (hal->rx_bitlen > hal->tx_bitlen) ? hal->rx_bitlen : hal->tx_bitlen;
-    spi_ll_slave_set_rx_bitlen(hal->hw, max_bitlen);
+    spi_ll_slave_set_rx_bitlen(hal->hw, spi_slave_hal_rx_bitlen(hal));
     spi_ll_slave_set_tx_bitlen(hal->hw, max_bitlen);
 }
 
@@ -64,15 +78,39 @@ void spi_slave_hal_enable_data_line(spi_slave_hal_context_t *hal)
     spi_ll_enable_miso(hal->hw, (hal->tx_buffer != NULL));
 }
 
+void spi_slave_hal_select_data_line_edges(spi_slave_hal_context_t *hal,
+                                          bool receive_enabled,
+                                          bool transmit_enabled)
+{
+#ifdef SPI_LL_SLAVE_MODE2_SINGLE_LINE_EDGE_FIX
+    if (hal->mode == 2 && !hal->use_dma) {
+        // Coupling TX to the RX clock shifts a single active data line by one
+        // bit. Keep the mode-2 full-duplex edges, but use the DMA edge setting
+        // when only one data line is connected.
+        bool full_duplex = receive_enabled && transmit_enabled;
+        spi_ll_slave_set_mode2_data_line_edges(hal->hw, full_duplex);
+        spi_ll_apply_config(hal->hw);
+    }
+#else
+    (void) hal;
+    (void) receive_enabled;
+    (void) transmit_enabled;
+#endif
+}
+
 void spi_slave_hal_store_result(spi_slave_hal_context_t *hal)
 {
-    //when data of cur_trans->length are all sent, the slv_rdata_bit
-    //will be the length sent-1 (i.e. cur_trans->length-1 ), otherwise
-    //the length sent.
+    // At the hardware RX limit the counter reads limit - 1; otherwise it
+    // reports the number of received bits. Apply this correction to the
+    // programmed limit before clamping to the caller's receive capacity.
     hal->rcv_bitlen = spi_ll_slave_get_rcv_bitlen(hal->hw);
     uint32_t len_max = (hal->rx_bitlen > hal->tx_bitlen) ? hal->rx_bitlen : hal->tx_bitlen;
-    if (hal->rcv_bitlen == len_max - 1) {
+    uint32_t rx_bitlen = spi_slave_hal_rx_bitlen(hal);
+    if (hal->rcv_bitlen == rx_bitlen - 1) {
         hal->rcv_bitlen++;
+    }
+    if (rx_bitlen != len_max && hal->rcv_bitlen > len_max) {
+        hal->rcv_bitlen = len_max;
     }
     if (!hal->use_dma && hal->rx_buffer) {
         //Copy result out

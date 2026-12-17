@@ -482,8 +482,11 @@ static inline void spi_ll_slave_set_mode(spi_dev_t *hw, const int mode, bool dma
         hw->ctrl2.mosi_delay_mode = 2;
         hw->ctrl2.mosi_delay_num = 2;
     } else if (mode == 1) {
-        hw->pin.ck_idle_edge = 1;
-        hw->user.ck_i_edge = 1;
+        // Without DMA, select the MOSI latch edge. The original settings
+        // sample at the controller's launch edge (IDFGH-6011). Keep the old
+        // DMA settings because the classic ESP32 DMA engine depends on them.
+        hw->pin.ck_idle_edge = dma_used ? 1 : 0;
+        hw->user.ck_i_edge = dma_used ? 1 : 0;
         hw->ctrl2.miso_delay_mode = 2;
         hw->ctrl2.miso_delay_num = 0;
         hw->ctrl2.mosi_delay_mode = 0;
@@ -497,8 +500,11 @@ static inline void spi_ll_slave_set_mode(spi_dev_t *hw, const int mode, bool dma
         hw->ctrl2.mosi_delay_mode = 1;
         hw->ctrl2.mosi_delay_num = 2;
     } else if (mode == 3) {
-        hw->pin.ck_idle_edge = 0;
-        hw->user.ck_i_edge = 0;
+        // Without DMA, select the MOSI latch edge. The original settings
+        // sample at the controller's launch edge (IDFGH-6011). Keep the old
+        // DMA settings because the classic ESP32 DMA engine depends on them.
+        hw->pin.ck_idle_edge = dma_used ? 0 : 1;
+        hw->user.ck_i_edge = dma_used ? 0 : 1;
         hw->ctrl2.miso_delay_mode = 1;
         hw->ctrl2.miso_delay_num = 0;
         hw->ctrl2.mosi_delay_mode = 0;
@@ -843,6 +849,8 @@ static inline void spi_ll_set_dummy(spi_dev_t *hw, int dummy_n)
  */
 static inline void spi_ll_master_set_cs_hold(spi_dev_t *hw, int hold)
 {
+    // The reset value limits the effective hold phase to six SPI clocks.
+    hw->ctrl1.cs_hold_delay = hold ? hold - 1 : 0;
     hw->ctrl2.hold_time = hold;
     hw->user.cs_hold = hold ? 1 : 0;
 }
