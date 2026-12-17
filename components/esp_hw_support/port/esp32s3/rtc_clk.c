@@ -49,7 +49,7 @@ void rtc_clk_bbpll_add_consumer(void)
 {
     // Should be refactored in PM-653
     if (s_bbpll_digi_consumers_ref_count == 0) {
-        if (s_cur_pll_freq == 0) {
+        if (s_cur_pll_freq == 0 && clk_ll_cpu_get_src() != SOC_CPU_CLK_SRC_PLL) {
             rtc_clk_bbpll_enable();
             rtc_clk_bbpll_configure(rtc_clk_xtal_freq_get(), CLK_LL_PLL_480M_FREQ_MHZ);
         }
@@ -319,6 +319,8 @@ void rtc_clk_cpu_freq_set_config(const rtc_cpu_freq_config_t *config)
         if (old_cpu_clk_src != SOC_CPU_CLK_SRC_PLL) {
             rtc_clk_bbpll_enable();
             rtc_clk_bbpll_configure(rtc_clk_xtal_freq_get(), config->source_freq_mhz);
+        } else {
+            s_cur_pll_freq = clk_ll_bbpll_get_freq_mhz();
         }
         rtc_clk_cpu_freq_to_pll_mhz(config->freq_mhz);
     } else if (config->source == SOC_CPU_CLK_SRC_RC_FAST) {
