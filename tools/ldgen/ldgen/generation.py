@@ -360,16 +360,17 @@ class ObjectNode(EntityNode):
             if obj_sections:
                 symbol = entity.symbol
                 remove_sections = [s.replace('.*', f'.{symbol}') for s in sections if '.*' in s]
-                # As part of IPA optimization, the compiler may perform
-                # constant propagation and generate specialized versions of a
-                # function. For example, for the function spiflash_start_core,
-                # the compiler might also generate a
-                # spiflash_start_core.constprop.0 symbol, which will be placed
-                # in a separate input section named
-                # .text.spiflash_start_core.constprop.0. Ensure that such
+                # As part of IPA optimization, the compiler may generate
+                # specialized clones of a function using either '.' (RISC-V)
+                # or '$' (Xtensa) separators, e.g. spiflash_start_core.constprop.0
+                # or s_check_setting_zero_to_one$isra$0. Ensure that such
                 # generated functions are placed into the appropriate marker as
                 # well.
-                remove_sections_patterns = [s.replace('.*', f'.{symbol}.*') for s in sections if '.*' in s]
+                remove_sections_patterns = [
+                    s.replace('.*', pattern)
+                    for s in sections if '.*' in s
+                    for pattern in (f'.{symbol}.*', f'.{symbol}$*')
+                ]
                 for pattern in remove_sections_patterns:
                     remove_sections.extend(fnmatch.filter(obj_sections, pattern))
 
