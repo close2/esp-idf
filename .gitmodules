@@ -49,7 +49,8 @@
 
 [submodule "components/mbedtls/mbedtls"]
 	path = components/mbedtls/mbedtls
-	url = ../../espressif/mbedtls.git
+	url = https://github.com/close2/mbedtls.git
+	branch = mbedtls-idf-6.1.1-toitlang
 
 [submodule "components/lwip/lwip"]
 	path = components/lwip/lwip
