@@ -71,6 +71,8 @@ typedef enum {
     UART_DATA,              /*!< Triggered when the receiver either takes longer than rx_timeout_thresh
                                  to receive a byte, or when more data is received than what rxfifo_full_thresh
                                  specifies*/
+    UART_TX_DONE,           /*!< UART TX done*/  // Toit extension.
+    UART_TX_ENTRY_RETIRED,  /*!< UART TX entry retired*/  // Toit extension.
     UART_BREAK,             /*!< Triggered when the receiver detects a NULL character*/
     UART_BUFFER_FULL,       /*!< Triggered when RX ring buffer is full*/
     UART_FIFO_OVF,          /*!< Triggered when the received data exceeds the capacity of the RX FIFO*/
