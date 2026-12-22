@@ -18,6 +18,17 @@ typedef struct {
 
 static hci_driver_vhci_env_t s_hci_driver_vhci_env;
 
+/* Tells the host that a packet was lost, since HCI can't continue without it.
+   Uses the Hardware Error event (Core, Vol 4, Part E, section 7.7.16). */
+static int
+hci_driver_vhci_no_memory(void)
+{
+    uint8_t event[] = { HCI_DRIVER_TYPE_EVT, 0x10, 1, 0 };
+
+    s_hci_driver_vhci_env.forward_cb(HCI_DRIVER_TYPE_EVT, event, sizeof(event), HCI_DRIVER_DIR_C2H);
+    return -1;
+}
+
 static int
 hci_driver_vhci_controller_tx(hci_driver_data_type_t data_type, uint8_t *data, uint32_t length)
 {
@@ -30,24 +41,30 @@ hci_driver_vhci_controller_tx(hci_driver_data_type_t data_type, uint8_t *data, u
         om = (struct os_mbuf *)data;
         buf_len = length + 1;
         buf = malloc(buf_len);
-        /* TODO: If there is no memory, should handle it in the controller. */
-        assert(buf);
+        if (!buf) {
+            os_mbuf_free_chain(om);
+            return hci_driver_vhci_no_memory();
+        }
         buf[0] = HCI_DRIVER_TYPE_ACL;
         os_mbuf_copydata(om, 0, length, &buf[1]);
         os_mbuf_free_chain(om);
     } else if (data_type == HCI_DRIVER_TYPE_EVT) {
         buf_len = length + 1;
         buf = malloc(buf_len);
-        /* TODO: If there is no memory, should handle it in the controller. */
-        assert(buf != NULL);
+        if (!buf) {
+            r_ble_hci_trans_buf_free(data);
+            return hci_driver_vhci_no_memory();
+        }
         buf[0] = HCI_DRIVER_TYPE_EVT;
         memcpy(&buf[1], data, length);
         r_ble_hci_trans_buf_free(data);
     } else if (data_type == HCI_DRIVER_TYPE_ISO) {
         buf_len = length + 1;
         buf = malloc(buf_len);
-        /* TODO: If there is no memory, should handle it in the controller. */
-        assert(buf);
+        if (!buf) {
+            free(data);
+            return hci_driver_vhci_no_memory();
+        }
         buf[0] = HCI_DRIVER_TYPE_ISO;
         memcpy(&buf[1], data, length);
         free(data);
@@ -67,12 +84,19 @@ hci_driver_vhci_host_tx(hci_driver_data_type_t data_type, uint8_t *data, uint32_
 
     if (data_type == HCI_DRIVER_TYPE_ACL) {
         om = os_msys_get_pkthdr(length, ESP_HCI_INTERNAL_ACL_MBUF_LEADINGSPCAE);
-        assert(om);
-        assert(os_mbuf_append(om, &data[1], length - 1) == 0);
+        if (!om) {
+            return hci_driver_vhci_no_memory();
+        }
+        if (os_mbuf_append(om, &data[1], length - 1) != 0) {
+            os_mbuf_free_chain(om);
+            return hci_driver_vhci_no_memory();
+        }
         data = (uint8_t *)om;
     } else if (data_type == HCI_DRIVER_TYPE_CMD) {
         cmd = r_ble_hci_trans_buf_alloc(ESP_HCI_INTERNAL_BUF_CMD);
-        assert(cmd);
+        if (!cmd) {
+            return hci_driver_vhci_no_memory();
+        }
         memcpy(cmd, data + 1, length - 1);
         data = cmd;
     }
